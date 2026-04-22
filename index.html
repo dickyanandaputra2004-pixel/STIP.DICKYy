@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Peta Kampus PRO + Luas Gedung</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"/>
+
+    <style>
+        body { margin:0; font-family: Arial; }
+        #judul {
+            background: linear-gradient(to right, green, darkgreen);
+            color:white;
+            text-align:center;
+            padding:15px;
+            font-size:18px;
+        }
+        #map { height: 90vh; }
+    </style>
+</head>
+<body>
+
+<div id="judul">🌿 Peta Kampus + Luas Gedung Otomatis</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+
+<script>
+
+// INIT MAP
+var map = L.map('map').setView([-7.7625,110.4089],17);
+
+// BASEMAP
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+// =====================
+// HITUNG LUAS (m2)
+// =====================
+function hitungLuas(coords){
+    var luas = 0;
+    for (var i = 0; i < coords.length; i++) {
+        var j = (i + 1) % coords.length;
+        luas += coords[i][1] * coords[j][0];
+        luas -= coords[j][1] * coords[i][0];
+    }
+    return Math.abs(luas * 111000 * 111000 / 2); // konversi kasar ke meter
+}
+
+// =====================
+// AMBIL DATA GEDUNG
+// =====================
+var query = `
+[out:json][timeout:25];
+(
+  way["building"](around:300,-7.7625,110.4089);
+);
+out body;
+>;
+out skel qt;
+`;
+
+fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    body: query
+})
+.then(res => res.json())
+.then(data => {
+
+    var nodes = {};
+
+    data.elements.forEach(el => {
+        if(el.type === "node"){
+            nodes[el.id] = [el.lat, el.lon];
+        }
+    });
+
+    data.elements.forEach(el => {
+        if(el.type === "way"){
+
+            var coords = el.nodes.map(n => nodes[n]);
+
+            var luas = hitungLuas(coords).toFixed(0);
+
+            var poly = L.polygon(coords, {
+                color: 'green',
+                fillOpacity: 0.5
+            }).addTo(map);
+
+            var nama = el.tags && el.tags.name ? el.tags.name : "Gedung";
+
+            poly.bindPopup(`
+                <b>${nama}</b><br>
+                Luas: ${luas} m²
+            `);
+        }
+    });
+
+});
+
+</script>
+
+</body>
+</html>
